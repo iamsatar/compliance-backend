@@ -1,10 +1,10 @@
 import {
-  IAMClient,
   GenerateCredentialReportCommand,
-  GetCredentialReportCommand,
   GenerateCredentialReportCommandOutput,
-} from '@aws-sdk/client-iam';
-import { parse } from 'csv-parse/sync';
+  GetCredentialReportCommand,
+  IAMClient,
+} from "@aws-sdk/client-iam";
+import { parse } from "csv-parse/sync";
 
 /** How many days of inactivity before a key is considered "unused". */
 const UNUSED_KEY_THRESHOLD_DAYS = 90;
@@ -16,7 +16,7 @@ export interface IamUserFinding {
 }
 
 export interface IamAuditResult {
-  status: 'ok' | 'findings';
+  status: "ok" | "findings";
   userCount: number;
   usersWithFindings: IamUserFinding[];
 }
@@ -34,7 +34,8 @@ interface CredentialReportRow {
 }
 
 function daysSince(dateStr: string): number | null {
-  if (!dateStr || dateStr === 'N/A' || dateStr === 'no_information') return null;
+  if (!dateStr || dateStr === "N/A" || dateStr === "no_information")
+    return null;
   const then = new Date(dateStr).getTime();
   const now = Date.now();
   return Math.floor((now - then) / (1000 * 60 * 60 * 24));
@@ -45,18 +46,18 @@ async function waitForCredentialReport(client: IAMClient): Promise<string> {
   let generateResult: GenerateCredentialReportCommandOutput;
   do {
     generateResult = await client.send(new GenerateCredentialReportCommand({}));
-    if (generateResult.State !== 'COMPLETE') {
+    if (generateResult.State !== "COMPLETE") {
       await new Promise((resolve) => setTimeout(resolve, 2000));
     }
-  } while (generateResult.State !== 'COMPLETE');
+  } while (generateResult.State !== "COMPLETE");
 
   const reportResult = await client.send(new GetCredentialReportCommand({}));
 
   if (!reportResult.Content) {
-    throw new Error('Credential report content is empty.');
+    throw new Error("Credential report content is empty.");
   }
 
-  return Buffer.from(reportResult.Content).toString('utf-8');
+  return Buffer.from(reportResult.Content).toString("utf-8");
 }
 
 function parseAndAuditReport(csv: string): IamAuditResult {
@@ -70,35 +71,35 @@ function parseAndAuditReport(csv: string): IamAuditResult {
 
   for (const row of rows) {
     // The root account row has user == '<root_account>'
-    if (row.user === '<root_account>') continue;
+    if (row.user === "<root_account>") continue;
 
     const findings: string[] = [];
 
     // --- MFA check ---
-    if (row.mfa_active !== 'true') {
-      findings.push('MFA is not enabled.');
+    if (row.mfa_active !== "true") {
+      findings.push("MFA is not enabled.");
     }
 
     // --- Access key 1 ---
-    if (row.access_key_1_active === 'true') {
+    if (row.access_key_1_active === "true") {
       const lastUsedDays = daysSince(row.access_key_1_last_used_date);
       if (lastUsedDays === null) {
-        findings.push('Access key 1 is active but has never been used.');
+        findings.push("Access key 1 is active but has never been used.");
       } else if (lastUsedDays > UNUSED_KEY_THRESHOLD_DAYS) {
         findings.push(
-          `Access key 1 is active but has not been used in ${lastUsedDays} days (threshold: ${UNUSED_KEY_THRESHOLD_DAYS}).`
+          `Access key 1 is active but has not been used in ${lastUsedDays} days (threshold: ${UNUSED_KEY_THRESHOLD_DAYS}).`,
         );
       }
     }
 
     // --- Access key 2 ---
-    if (row.access_key_2_active === 'true') {
+    if (row.access_key_2_active === "true") {
       const lastUsedDays = daysSince(row.access_key_2_last_used_date);
       if (lastUsedDays === null) {
-        findings.push('Access key 2 is active but has never been used.');
+        findings.push("Access key 2 is active but has never been used.");
       } else if (lastUsedDays > UNUSED_KEY_THRESHOLD_DAYS) {
         findings.push(
-          `Access key 2 is active but has not been used in ${lastUsedDays} days (threshold: ${UNUSED_KEY_THRESHOLD_DAYS}).`
+          `Access key 2 is active but has not been used in ${lastUsedDays} days (threshold: ${UNUSED_KEY_THRESHOLD_DAYS}).`,
         );
       }
     }
@@ -109,8 +110,8 @@ function parseAndAuditReport(csv: string): IamAuditResult {
   }
 
   return {
-    status: usersWithFindings.length === 0 ? 'ok' : 'findings',
-    userCount: rows.filter((r) => r.user !== '<root_account>').length,
+    status: usersWithFindings.length === 0 ? "ok" : "findings",
+    userCount: rows.filter((r) => r.user !== "<root_account>").length,
     usersWithFindings,
   };
 }
